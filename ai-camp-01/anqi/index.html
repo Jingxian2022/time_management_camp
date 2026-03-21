@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Focus Quest - 专注大冒险 v2</title>
+
+    <!-- 
+      =======================================================
+       🛠️ CONFIG 区：在这里自定义游戏！(改完记得保存刷新)
+      =======================================================
+    -->
+    <script>
+        const CONFIG = {
+            // 🎨 1. 主题颜色 (可以是英文颜色名，也可以是 #RRGGBB)
+            theme: {
+                primary: '#4A90E2',   // 主题色 (按钮、圆环等)
+                secondary: '#50E3C2', // 辅助色
+                background: '#E0E7EF' // 网页背景色
+            },
+
+            // ⏱️ 2. 专注时长 (单位：秒)
+            timer: {
+                focusDuration: 30,
+            },
+
+            // 👾 3. 怪兽图案 (图片)
+            // 使用你的自定义怪兽图片
+            monsters: {
+                // 闲置状态 (准备开始)
+                idle: `<img src="img/苦瓜怪兽.png" class="monster-svg breathe" alt="苦瓜怪兽" style="border-radius: 50%; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">`,
+
+                // 专注状态 (战斗中)
+                focus: `<img src="img/苦瓜怪兽.png" class="monster-svg" alt="苦瓜怪兽" style="border-radius: 50%; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">`,
+
+                // 成功状态 (胜利)
+                success: `<img src="img/苦瓜怪兽.png" class="monster-svg breathe" alt="苦瓜怪兽" style="border-radius: 50%; box-shadow: 0 4px 15px rgba(0,0,0,0.1); filter: brightness(1.1);">`
+            },
+
+            // 🏆 4. 等级系统 (min: 达到该等级需要的总专注分钟数)
+            levels: [
+                { min: 0, title: "见习新手", badge: "🌱" },
+                { min: 60, title: "专注学徒", badge: "🛡️" },
+                { min: 300, title: "时间战士", badge: "⚔️" },
+                { min: 1000, title: "时空领主", badge: "👑" },
+                { min: 5000, title: "传说英雄", badge: "🌟" }
+            ],
+
+            // 🏷️ 5. 任务标签 (name: 显示文字, color: 标签背景色)
+            tags: [
+                { name: "语文", color: "#FF7675" }, // 红色
+                { name: "数学", color: "#0984e3" }, // 蓝色
+                { name: "英语", color: "#fdcb6e" }, // 黄色
+                { name: "其他", color: "#636e72" }  // 灰色
+            ]
+        };
+    </script>
+
+    <style>
+        /* 
+         * =========================================
+         *  🎨 视觉配置区
+         * =========================================
+         */
+        :root {
+            /* 基础色盘 - 可以在 CONFIG 里改 */
+            --primary: #4A90E2;
+            --secondary: #50E3C2;
+            --accent: #FFD700;
+            --danger: #FF6B6B;
+            --bg-color: #E0E7EF;
+            --card-bg: #FFFFFF;
+            --text-main: #2D3436;
+            --text-sub: #636E72;
+            
+            --radius: 20px;
+            --shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            overflow-y: auto; /* 允许滚动 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 游戏主容器：响应式布局核心 */
+        .game-wrapper {
+            width: 100%;
+            max-width: 1024px; /* iPad 横屏宽度 */
+            height: 90vh;
+            max-height: 800px;
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr; /* 左大右小 */
+            gap: 20px;
+        }
+
+        /* 手机端适配：改为单栏 */
+        @media (max-width: 768px) {
+            body { padding: 10px; height: auto; display: block; }
+            .game-wrapper {
+                grid-template-columns: 1fr;
+                height: auto;
+                max-height: none;
+                gap: 15px;
+            }
+        }
+
+        /* 通用卡片样式 */
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* === 左侧：战斗竞技场 (Arena) === */
+        .arena-card {
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            background: linear-gradient(180deg, #fff 0%, #f4f8ff 100%);
+            position: relative;
+        }
+        
+        .monster-stage {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 200px;
+        }
+        .monster-svg { width: 150px; height: 150px; transition: transform 0.3s; }
+        .monster-svg.breathe { animation: float 3s ease-in-out infinite; }
+        
+        /* 倒计时圆环组件 */
+        .timer-widget {
+            position: relative;
+            width: 220px;
+            height: 220px;
+            margin: 10px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .timer-ring {
+            transform: rotate(-90deg); /* 起点移到12点钟方向 */
+            width: 100%;
+            height: 100%;
+        }
+        
+        .ring-circle {
+            fill: transparent;
+            stroke-width: 12;
+            stroke-linecap: round;
+        }
+        
+        .ring-bg {
+            stroke: #eee;
+        }
+        
+        .ring-progress {
+            stroke: var(--primary);
+            stroke-dasharray: 628; /* 2 * PI * 100 */
+            stroke-dashoffset: 0;
+            transition: stroke-dashoffset 1s linear;
+        }
+
+        .timer-text {
+            position: absolute;
+            font-size: 3.5rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-main);
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.05);
+            z-index: 10;
+        }
+        
+        .action-area { width: 100%; padding-top: 20px; }
+        
+        .btn {
+            border: none; outline: none;
+            padding: 15px 30px;
+            border-radius: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-xl { width: 80%; max-width: 300px; font-size: 1.3rem; box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-ghost { background: transparent; color: var(--text-sub); border: 2px solid #eee; }
+
+        /* === 右侧：仪表盘 (Dashboard) === */
+        .dashboard-col {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 100%;
+        }
+
+        /* 1. 玩家状态栏 */
+        .profile-card {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            padding: 25px;
+            flex-shrink: 0;
+        }
+        .level-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .level-badge { background: rgba(255,255,255,0.25); padding: 5px 12px; border-radius: 20px; font-weight: bold; }
+        .xp-bar-bg { background: rgba(0,0,0,0.2); height: 10px; border-radius: 5px; overflow: hidden; }
+        .xp-bar-fill { background: var(--accent); height: 100%; width: 0%; transition: width 0.5s; }
+        .stats-row { margin-top: 15px; display: flex; gap: 15px; font-size: 0.9rem; opacity: 0.9; }
+
+        /* 2. 任务列表 */
+        .quest-card {
+            flex-grow: 1; /* 占据剩余高度 */
+            min-height: 250px;
+        }
+        .card-header { 
+            font-size: 1.1rem; font-weight: bold; margin-bottom: 15px; 
+            display: flex; justify-content: space-between; color: var(--text-sub);
+        }
+        
+        /* 任务输入区 */
+        .input-group {
+            display: flex; gap: 10px; margin-bottom: 15px;
+        }
+        .todo-input {
+            flex-grow: 1; padding: 12px;
+            border: 2px solid #eee; border-radius: 12px;
+            font-size: 1rem; outline: none;
+            transition: border-color 0.2s;
+        }
+        .todo-time-input {
+            width: 80px; padding: 12px;
+            border: 2px solid #eee; border-radius: 12px;
+            font-size: 1rem; outline: none; text-align: center;
+            transition: border-color 0.2s;
+            -moz-appearance: textfield; /* Firefox 去除上下箭头 */
+        }
+        /* Chrome, Safari, Edge, Opera 去除上下箭头 */
+        .todo-time-input::-webkit-outer-spin-button,
+        .todo-time-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .todo-input:focus, .todo-time-input:focus { border-color: var(--primary); }
+        .btn-icon {
+            width: 46px; height: 46px; padding: 0; border-radius: 12px;
+            background: var(--primary); color: white; font-size: 1.5rem;
+            border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+
+        .todo-list { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex-grow: 1; }
+        .todo-item {
+            background: #f8f9fa; padding: 12px; margin-bottom: 8px;
+            border-radius: 10px; display: flex; align-items: center;
+            animation: slideIn 0.3s ease;
+        }
+        .todo-tag {
+            font-size: 0.75rem; padding: 2px 8px; border-radius: 4px;
+            color: white; margin-right: 8px; font-weight: bold;
+            flex-shrink: 0;
+        }
+        .todo-time-badge {
+            font-size: 0.8rem; color: var(--text-sub);
+            margin-right: 10px; font-variant-numeric: tabular-nums;
+            background: #eee; padding: 2px 6px; border-radius: 4px;
+        }
+        .todo-item.done { opacity: 0.6; }
+        .todo-item.done span { text-decoration: line-through; }
+        .checkbox {
+            width: 22px; height: 22px; border: 2px solid var(--primary);
+            border-radius: 6px; margin-right: 12px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; color: white;
+            flex-shrink: 0;
+        }
+        .todo-item.done .checkbox { background: var(--primary); }
+        .delete-btn { margin-left: auto; color: #ccc; background: none; border: none; font-size: 1.2rem; cursor: pointer; padding: 5px;}
+
+        /* 标签选择样式 */
+        .tag-option {
+            font-size: 0.85rem; padding: 5px 12px; border-radius: 15px;
+            cursor: pointer; border: 2px solid transparent; opacity: 0.6;
+            transition: all 0.2s; background: #eee;
+        }
+        .tag-option.selected { opacity: 1; border-color: var(--primary); transform: scale(1.05); color:white; }
+        
+        /* 动画 */
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 弹窗 Toast */
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px);
+            background: #333; color: white; padding: 12px 24px; border-radius: 30px;
+            z-index: 999; transition: transform 0.3s;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+
+        /* 状态文本 */
+        .status-text { min-height: 24px; color: var(--text-sub); margin-bottom: 10px; font-size: 1.1rem; }
+
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <!-- 左侧：战斗区 -->
+        <div class="card arena-card">
+            <div class="status-text" id="status-text">准备好开始专注了吗？</div>
+            
+            <div class="monster-stage" id="monster-container">
+                <!-- SVG 这里由 JS 插入 -->
+            </div>
+
+            <!-- 圆环倒计时组件 -->
+            <div class="timer-widget">
+                <svg class="timer-ring">
+                    <circle class="ring-circle ring-bg" r="100" cx="110" cy="110"/>
+                    <circle class="ring-circle ring-progress" id="ring-progress" r="100" cx="110" cy="110"/>
+                </svg>
+                <div class="timer-text" id="timer-display">25:00</div>
+            </div>
+
+            <!-- 对战血条 -->
+            <div id="battle-bars" style="width: 100%; max-width: 350px; padding: 15px; background: rgba(255,255,255,0.8); border-radius: 15px; display: none;">
+                <!-- 玩家血条 -->
+                <div style="margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; font-weight: bold;">
+                        <span>🛡️ 你的血量</span>
+                        <span id="player-hp-text">100%</span>
+                    </div>
+                    <div style="width: 100%; height: 20px; background: #ddd; border-radius: 10px; overflow: hidden; border: 2px solid #333;">
+                        <div id="player-hp-bar" style="width: 10%; height: 100%; background: linear-gradient(90deg, #4CAF50, #8BC34A); transition: width 0.3s ease; border-radius: 8px;"></div>
+                    </div>
+                </div>
+
+                <!-- 怪兽血条 -->
+                <div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; font-weight: bold;">
+                        <span>👾 怪兽血量</span>
+                        <span id="monster-hp-text">100%</span>
+                    </div>
+                    <div style="width: 100%; height: 20px; background: #ddd; border-radius: 10px; overflow: hidden; border: 2px solid #333;">
+                        <div id="monster-hp-bar" style="width: 100%; height: 100%; background: linear-gradient(90deg, #FF6B6B, #FF8E53); transition: width 0.3s ease; border-radius: 8px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="action-area">
+                <!-- 开始按钮 -->
+                <button class="btn btn-primary btn-xl" id="btn-start">
+                    ⚔️ 开始专注
+                </button>
+                
+                <!-- 运行中按钮组 (默认隐藏) -->
+                <div id="controls-running" style="display: none; gap: 10px; justify-content: center;">
+                    <button class="btn btn-danger" id="btn-emergency">🆘 紧急求助</button>
+                    <button class="btn btn-ghost" id="btn-giveup">🏳️ 暂时休战</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：数据面板 -->
+        <div class="dashboard-col">
+            
+            <!-- 1. 玩家档案 -->
+            <div class="card profile-card">
+                <div class="level-info">
+                    <span style="font-size: 1.2em;">🏆 <span id="level-title">见习新手</span></span>
+                    <span class="level-badge">Lv.<span id="level-num">1</span></span>
+                </div>
+                <div class="xp-bar-bg">
+                    <div class="xp-bar-fill" id="xp-bar"></div>
+                </div>
+                <div class="stats-row">
+                    <span>⏳ 专注: <span id="total-focus">0</span>m</span>
+                    <span>💎 宝石: <span id="gem-count">0</span></span>
+                </div>
+            </div>
+
+            <!-- 2. 任务列表 -->
+            <div class="card quest-card">
+                <div class="card-header">
+                    <span>📜 今日任务</span>
+                    <span id="todo-count" style="font-size: 0.9em;">0/0</span>
+                </div>
+                
+                <div class="input-group">
+                    <input type="text" class="todo-input" id="todo-input" placeholder="输入任务...">
+                    <input type="time" class="todo-time-input" id="todo-time-input">
+                    <button class="btn-icon" id="btn-add-todo">＋</button>
+                </div>
+                
+                <!-- 标签选择区 -->
+                <div class="tags-container" id="tags-container" style="display:flex; gap:8px; margin-bottom:15px; flex-wrap:wrap;">
+                    <!-- JS 生成标签 -->
+                </div>
+
+                <ul class="todo-list" id="todo-list">
+                    <!-- 任务将插入这里 -->
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">提示信息</div>
+
+    <!-- 逻辑脚本 -->
+    <script>
+        // =========================================
+        // 🎮 游戏引擎逻辑
+        // =========================================
+
+        const App = {
+            state: {
+                totalFocus: 0,
+                gems: 0,
+                todos: [],
+                // 运行时变量
+                timerId: null,
+                timeLeft: 0,
+                totalTime: 0,
+                isFocusing: false,
+                isPaused: false,
+                currentTag: null, // 当前选中的标签索引
+                // 对战血量
+                playerHP: 10,      // 玩家初始血量（百分比）
+                monsterHP: 100     // 怪兽初始血量（百分比）
+            },
+
+            init() {
+                this.loadData();
+                this.applyTheme();
+                this.initRing(); 
+                this.renderTags(); // 初始化标签
+                this.renderUI();
+                this.setupEvents();
+            },
+
+            // --- 数据存储 ---
+            saveData() {
+                try {
+                    localStorage.setItem('focus_quest_v2', JSON.stringify({
+                        totalFocus: this.state.totalFocus,
+                        gems: this.state.gems,
+                        todos: this.state.todos
+                    }));
+                } catch(e) { console.error("Save failed", e); }
+            },
+
+            loadData() {
+                const raw = localStorage.getItem('focus_quest_v2');
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    this.state.totalFocus = data.totalFocus || 0;
+                    this.state.gems = data.gems || 0;
+                    this.state.todos = data.todos || [];
+                }
+                // 初始化计时器时间
+                this.state.timeLeft = CONFIG.timer.focusDuration;
+                this.state.totalTime = this.state.timeLeft;
+            },
+
+            // --- 计时器逻辑 ---
+            initRing() {
+                const circle = document.getElementById('ring-progress');
+                const radius = circle.r.baseVal.value;
+                const circumference = radius * 2 * Math.PI;
+                circle.style.strokeDasharray = `${circumference} ${circumference}`;
+                circle.style.strokeDashoffset = 0; // 初始满圆
+                this.state.circumference = circumference;
+            },
+
+            updateRing() {
+                const circle = document.getElementById('ring-progress');
+                // 进度：随着时间减少，offset 逐渐增加到 circumference
+                // timeLeft 变小 -> offset 变大
+                const offset = this.state.circumference - (this.state.timeLeft / this.state.totalTime) * this.state.circumference;
+                circle.style.strokeDashoffset = offset;
+            },
+
+            startTimer() {
+                if (this.state.isFocusing) return;
+
+                // 每次开始战斗前，重置"暂时休战"状态和按钮文字
+                this.state.isPaused = false;
+                const restBtn = document.getElementById('btn-giveup');
+                if (restBtn) restBtn.textContent = '暂时休战';
+
+                // 修复：确保时间不是0，每次开始都重置（或继续）
+                if (this.state.timeLeft <= 0) {
+                     this.state.timeLeft = CONFIG.timer.focusDuration;
+                }
+                // 确保 totalTime 正确，防止被意外重置
+                if (this.state.totalTime <= 0 || this.state.timeLeft === CONFIG.timer.focusDuration) {
+                    this.state.totalTime = CONFIG.timer.focusDuration;
+                }
+
+                this.state.isFocusing = true;
+                this.renderTimerStatus('focus');
+
+                this.state.timerId = setInterval(() => {
+                    this.state.timeLeft--;
+
+                    // 更新血条：随着时间减少，玩家血量增加，怪兽血量减少
+                    const progress = 1 - (this.state.timeLeft / this.state.totalTime);
+                    this.state.playerHP = Math.min(100, Math.round(10 + progress * 90)); // 从10%增长到100%
+                    this.state.monsterHP = Math.max(0, Math.round(100 - progress * 100)); // 从100%减少到0%
+
+                    this.updateTimerDisplay();
+                    this.updateRing();
+                    this.updateBattleHP();
+
+                    if (this.state.timeLeft <= 0) {
+                        this.finishTimer();
+                    }
+                }, 1000);
+            },
+
+            pauseTimer() {
+                clearInterval(this.state.timerId);
+                this.state.isFocusing = false;
+
+                // 在按钮上方显示鼓励文字
+                const emergencyBtn = document.getElementById('btn-emergency');
+                const encouragementText = document.createElement('div');
+                encouragementText.id = 'encouragement-text';
+                encouragementText.textContent = '坚持住，相信你可以的！';
+                encouragementText.style.cssText = `
+                    position: absolute;
+                    bottom: 100%;
+                    left: 50%;
+                    transform: translateX(-50%);
+                    background: linear-gradient(135deg, #74b9ff, #0984e3);
+                    color: white;
+                    padding: 10px 20px;
+                    border-radius: 20px;
+                    font-weight: bold;
+                    font-size: 1rem;
+                    white-space: nowrap;
+                    box-shadow: 0 4px 12px rgba(116, 185, 255, 0.4);
+                    animation: fadeInUp 0.3s ease;
+                    margin-bottom: 10px;
+                    z-index: 100;
+                `;
+
+                // 移除旧的鼓励文字（如果有）
+                const oldText = document.getElementById('encouragement-text');
+                if (oldText) oldText.remove();
+
+                // 设置按钮容器为相对定位，以便放置鼓励文字
+                const controlsContainer = document.getElementById('controls-running');
+                controlsContainer.style.position = 'relative';
+                emergencyBtn.style.position = 'relative';
+
+                // 添加鼓励文字到按钮后面
+                emergencyBtn.insertAdjacentElement('afterend', encouragementText);
+
+                // 添加动画样式
+                if (!document.getElementById('encouragement-animation')) {
+                    const style = document.createElement('style');
+                    style.id = 'encouragement-animation';
+                    style.textContent = `
+                        @keyframes fadeInUp {
+                            from {
+                                opacity: 0;
+                                transform: translateX(-50%) translateY(10px);
+                            }
+                            to {
+                                opacity: 1;
+                                transform: translateX(-50%) translateY(0);
+                            }
+                        }
+                    `;
+                    document.head.appendChild(style);
+                }
+
+                // 3秒后隐藏鼓励文字并继续计时
+                setTimeout(() => {
+                    encouragementText.style.opacity = '0';
+                    encouragementText.style.transition = 'opacity 0.5s';
+                    setTimeout(() => encouragementText.remove(), 500);
+                    this.startTimer(); // 继续计时
+                }, 2000);
+            },
+
+            // "暂时休战 / 继续战斗"切换
+            giveUpTimer() {
+                const btn = document.getElementById('btn-giveup');
+                // 正在战斗中 -> 暂时休战（暂停计时）
+                if (this.state.isFocusing && !this.state.isPaused) {
+                    clearInterval(this.state.timerId);
+                    this.state.isFocusing = false;
+                    this.state.isPaused = true;
+                    if (btn) btn.textContent = '继续战斗';
+
+                    // 显示鼓励文字
+                    const restText = document.createElement('div');
+                    restText.id = 'rest-text';
+                    restText.textContent = '休息一会，相信你会更厉害。';
+                    restText.style.cssText = `
+                        position: absolute;
+                        bottom: 100%;
+                        left: 50%;
+                        transform: translateX(-50%);
+                        background: linear-gradient(135deg, #a29bfe, #6c5ce7);
+                        color: white;
+                        padding: 10px 20px;
+                        border-radius: 20px;
+                        font-weight: bold;
+                        font-size: 1rem;
+                        white-space: nowrap;
+                        box-shadow: 0 4px 12px rgba(162, 155, 254, 0.4);
+                        animation: fadeInUp 0.3s ease;
+                        margin-bottom: 10px;
+                        z-index: 100;
+                    `;
+
+                    // 移除旧的文字（如果有）
+                    const oldText = document.getElementById('rest-text');
+                    if (oldText) oldText.remove();
+
+                    // 设置按钮容器为相对定位
+                    const controlsContainer = document.getElementById('controls-running');
+                    controlsContainer.style.position = 'relative';
+                    btn.style.position = 'relative';
+
+                    // 添加鼓励文字
+                    btn.insertAdjacentElement('afterend', restText);
+
+                    // 添加动画样式（如果还没有）
+                    if (!document.getElementById('encouragement-animation')) {
+                        const style = document.createElement('style');
+                        style.id = 'encouragement-animation';
+                        style.textContent = `
+                            @keyframes fadeInUp {
+                                from {
+                                    opacity: 0;
+                                    transform: translateX(-50%) translateY(10px);
+                                }
+                                to {
+                                    opacity: 1;
+                                    transform: translateX(-50%) translateY(0);
+                                }
+                            }
+                        `;
+                        document.head.appendChild(style);
+                    }
+
+                    // 2秒后隐藏鼓励文字
+                    setTimeout(() => {
+                        restText.style.opacity = '0';
+                        restText.style.transition = 'opacity 0.5s';
+                        setTimeout(() => restText.remove(), 500);
+                    }, 2000);
+
+                    return;
+                }
+                // 休战状态 -> 继续战斗（恢复计时）
+                if (this.state.isPaused && !this.state.isFocusing) {
+                    this.state.isPaused = false;
+                    if (btn) btn.textContent = '🏳️ 暂时休战';
+                    this.startTimer(); // 继续从剩余时间倒计时
+                }
+            },
+
+            finishTimer() {
+                clearInterval(this.state.timerId);
+                this.state.isFocusing = false;
+                this.state.isPaused = false;
+                const restBtn = document.getElementById('btn-giveup');
+                if (restBtn) restBtn.textContent = '暂时休战';
+
+                // 奖励
+                this.state.totalFocus += CONFIG.timer.focusDuration;
+                this.state.gems += 20;
+                this.saveData();
+
+                this.renderTimerStatus('success');
+                this.showToast("专注完成！获得 20 宝石！");
+
+                // 播放烟花庆祝
+                this.celebrateWithFireworks();
+
+                // 3秒后自动重置回主界面
+                setTimeout(() => {
+                    this.state.timeLeft = CONFIG.timer.focusDuration;
+                    this.state.totalTime = this.state.timeLeft;
+                    this.renderTimerStatus('idle');
+                    this.updateRing(); // 重置圆环
+                }, 3000);
+            },
+
+            // 烟花庆祝效果
+            celebrateWithFireworks() {
+                const colors = ['#FF6B6B', '#4ECDC4', '#FFE66D', '#95E1D3', '#F38181', '#AA96DA', '#FCBAD3'];
+                const container = document.body;
+
+                // 创建烟花容器
+                const fireworksContainer = document.createElement('div');
+                fireworksContainer.id = 'fireworks-container';
+                fireworksContainer.style.cssText = `
+                    position: fixed;
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    pointer-events: none;
+                    z-index: 9999;
+                    overflow: hidden;
+                `;
+                container.appendChild(fireworksContainer);
+
+                // 添加烟花样式
+                if (!document.getElementById('fireworks-style')) {
+                    const style = document.createElement('style');
+                    style.id = 'fireworks-style';
+                    style.textContent = `
+                        .firework-particle {
+                            position: absolute;
+                            border-radius: 50%;
+                            animation: firework-explode 1.5s ease-out forwards;
+                        }
+                        @keyframes firework-explode {
+                            0% {
+                                transform: scale(0);
+                                opacity: 1;
+                            }
+                            100% {
+                                transform: scale(1);
+                                opacity: 0;
+                            }
+                        }
+                        .sparkle {
+                            position: absolute;
+                            border-radius: 50%;
+                            animation: sparkle 0.8s ease-out forwards;
+                        }
+                        @keyframes sparkle {
+                            0% {
+                                transform: scale(0) rotate(0deg);
+                                opacity: 1;
+                            }
+                            100% {
+                                transform: scale(1) rotate(180deg);
+                                opacity: 0;
+                            }
+                        }
+                    `;
+                    document.head.appendChild(style);
+                }
+
+                // 创建多个烟花
+                const fireworkCount = 8;
+                for (let i = 0; i < fireworkCount; i++) {
+                    setTimeout(() => this.createFirework(fireworksContainer, colors), i * 200);
+                }
+
+                // 3秒后清理烟花容器
+                setTimeout(() => {
+                    fireworksContainer.remove();
+                }, 3000);
+            },
+
+            // 创建单个烟花
+            createFirework(container, colors) {
+                const x = Math.random() * window.innerWidth;
+                const y = Math.random() * window.innerHeight * 0.7;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                const size = Math.random() * 20 + 30;
+
+                // 创建中心爆炸点
+                const center = document.createElement('div');
+                center.className = 'firework-particle';
+                center.style.cssText = `
+                    left: ${x}px;
+                    top: ${y}px;
+                    width: ${size}px;
+                    height: ${size}px;
+                    background: radial-gradient(circle, ${color}, transparent);
+                    transform: translate(-50%, -50%);
+                `;
+                container.appendChild(center);
+
+                // 创建爆炸粒子
+                const particleCount = 12;
+                for (let i = 0; i < particleCount; i++) {
+                    const particle = document.createElement('div');
+                    particle.className = 'sparkle';
+                    const angle = (i / particleCount) * Math.PI * 2;
+                    const distance = size * 2;
+                    const particleX = x + Math.cos(angle) * distance;
+                    const particleY = y + Math.sin(angle) * distance;
+
+                    particle.style.cssText = `
+                        left: ${particleX}px;
+                        top: ${particleY}px;
+                        width: ${Math.random() * 8 + 4}px;
+                        height: ${Math.random() * 8 + 4}px;
+                        background: ${color};
+                        box-shadow: 0 0 6px ${color};
+                    `;
+                    container.appendChild(particle);
+                }
+            },
+
+            // --- 任务逻辑 ---
+            addTodo() {
+                const input = document.getElementById('todo-input');
+                const timeInput = document.getElementById('todo-time-input');
+                const text = input.value.trim();
+                if (!text) return;
+                
+                // 获取开始时间文本（例如 08:30）
+                let timeText = (timeInput.value || '').trim();
+                if (!timeText) timeText = '未设定';
+                
+                // 获取当前选中的标签，默认最后一个"其他"
+                const tagIdx = this.state.currentTag !== null ? this.state.currentTag : (CONFIG.tags.length - 1);
+                const tag = CONFIG.tags[tagIdx];
+
+                this.state.todos.push({ 
+                    id: Date.now(), 
+                    text: text, 
+                    done: false,
+                    tag: tag, // 保存标签信息
+                    startTime: timeText // 保存开始时间信息
+                });
+                
+                input.value = '';
+                timeInput.value = '';
+                this.saveData();
+                this.renderTodos();
+            },
+
+            selectTag(index) {
+                this.state.currentTag = index;
+                this.renderTags();
+            },
+            
+            renderTags() {
+                const container = document.getElementById('tags-container');
+                container.innerHTML = '';
+                
+                // 默认选中第一个
+                if (this.state.currentTag === null && CONFIG.tags.length > 0) {
+                     this.state.currentTag = 0;
+                }
+
+                CONFIG.tags.forEach((tag, idx) => {
+                    const el = document.createElement('div');
+                    el.className = `tag-option ${this.state.currentTag === idx ? 'selected' : ''}`;
+                    el.innerText = tag.name;
+                    // 选中态背景色
+                    if (this.state.currentTag === idx) {
+                        el.style.backgroundColor = tag.color;
+                    } else {
+                        el.style.color = tag.color; // 未选中显示文字颜色
+                        el.style.border = `1px solid ${tag.color}`;
+                    }
+                    
+                    el.onclick = () => this.selectTag(idx);
+                    container.appendChild(el);
+                });
+            },
+
+            toggleTodo(id) {
+                const todo = this.state.todos.find(t => t.id === id);
+                if (todo) {
+                    todo.done = !todo.done;
+                    if(todo.done) {
+                        this.state.gems += 5;
+                        this.showToast("任务完成！+5 宝石");
+                    } else {
+                        this.state.gems = Math.max(0, this.state.gems - 5);
+                    }
+                    this.saveData();
+                    this.renderUI(); // 更新宝石和列表
+                }
+            },
+
+            deleteTodo(id) {
+                this.state.todos = this.state.todos.filter(t => t.id !== id);
+                this.saveData();
+                this.renderTodos();
+            },
+
+            // --- 渲染逻辑 ---
+            applyTheme() {
+                const r = document.querySelector(':root');
+                r.style.setProperty('--primary', CONFIG.theme.primary);
+                r.style.setProperty('--secondary', CONFIG.theme.secondary);
+                r.style.setProperty('--bg-color', CONFIG.theme.background);
+            },
+
+            updateTimerDisplay() {
+                const m = Math.floor(this.state.timeLeft / 60).toString().padStart(2, '0');
+                const s = (this.state.timeLeft % 60).toString().padStart(2, '0');
+                document.getElementById('timer-display').innerText = `${m}:${s}`;
+                document.title = this.state.isFocusing ? `(${m}:${s}) 专注中` : 'Focus Quest';
+            },
+
+            renderTimerStatus(status) {
+                // status: idle, focus, success
+                const monsterDiv = document.getElementById('monster-container');
+                const statusText = document.getElementById('status-text');
+                const btnStart = document.getElementById('btn-start');
+                const controlsRun = document.getElementById('controls-running');
+                const battleBars = document.getElementById('battle-bars');
+
+                // 1. 更新怪兽
+                monsterDiv.innerHTML = CONFIG.monsters[status] || CONFIG.monsters.idle;
+
+                // 2. 更新按钮显隐和血条显示
+                if (status === 'focus') {
+                    btnStart.style.display = 'none';
+                    controlsRun.style.display = 'flex';
+                    battleBars.style.display = 'block';
+                    statusText.innerText = "正在与分心怪兽战斗...";
+                    statusText.style.color = CONFIG.theme.primary;
+                } else if (status === 'success') {
+                    btnStart.style.display = 'none';
+                    controlsRun.style.display = 'none';
+                    battleBars.style.display = 'block';
+                    statusText.innerText = "战斗胜利！结算奖励中...";
+                    statusText.style.color = "#55EFC4";
+                } else {
+                    btnStart.style.display = 'inline-flex';
+                    controlsRun.style.display = 'none';
+                    battleBars.style.display = 'none';
+                    statusText.innerText = "准备好开始专注了吗？";
+                    statusText.style.color = "var(--text-sub)";
+                    this.updateTimerDisplay(); // 确保显示初始时间
+                }
+
+                this.renderStats(); // 更新等级和进度
+            },
+
+            renderStats() {
+                // 计算等级
+                let levelIdx = 0;
+                for (let i = CONFIG.levels.length - 1; i >= 0; i--) {
+                    if (this.state.totalFocus >= CONFIG.levels[i].min) {
+                        levelIdx = i;
+                        break;
+                    }
+                }
+                const curLvl = CONFIG.levels[levelIdx];
+                const nextLvl = CONFIG.levels[levelIdx+1];
+
+                document.getElementById('level-title').innerText = curLvl.title;
+                document.getElementById('level-num').innerText = `${levelIdx + 1} ${curLvl.badge}`;
+                document.getElementById('total-focus').innerText = this.state.totalFocus;
+                document.getElementById('gem-count').innerText = this.state.gems;
+
+                // 进度条
+                let pct = 100;
+                if (nextLvl) {
+                    pct = ((this.state.totalFocus - curLvl.min) / (nextLvl.min - curLvl.min)) * 100;
+                }
+                document.getElementById('xp-bar').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+            },
+
+            // 更新对战血条
+            updateBattleHP() {
+                const playerHPBar = document.getElementById('player-hp-bar');
+                const monsterHPBar = document.getElementById('monster-hp-bar');
+                const playerHPText = document.getElementById('player-hp-text');
+                const monsterHPText = document.getElementById('monster-hp-text');
+
+                if (playerHPBar) {
+                    playerHPBar.style.width = `${this.state.playerHP}%`;
+                    playerHPText.innerText = `${this.state.playerHP}%`;
+                }
+                if (monsterHPBar) {
+                    monsterHPBar.style.width = `${this.state.monsterHP}%`;
+                    monsterHPText.innerText = `${this.state.monsterHP}%`;
+                }
+            },
+
+            renderTodos() {
+                const list = document.getElementById('todo-list');
+                list.innerHTML = '';
+                const sorted = [...this.state.todos].sort((a,b) => a.done - b.done);
+                
+                document.getElementById('todo-count').innerText = 
+                    `${this.state.todos.filter(t=>t.done).length}/${this.state.todos.length}`;
+
+                sorted.forEach(t => {
+                    const li = document.createElement('li');
+                    li.className = `todo-item ${t.done ? 'done' : ''}`;
+                    
+                    // 兼容旧数据，如果没有 tag 默认显示其他
+                    const tagInfo = t.tag || { name: "其他", color: "#636e72" };
+                    // 新数据使用 startTime，旧数据回退到 minutes（分钟）
+                    const timeInfo = t.startTime || (t.minutes ? `${t.minutes}m` : '未设定');
+                    
+                    li.innerHTML = `
+                        <div class="checkbox" onclick="App.toggleTodo(${t.id})">
+                             ${t.done ? '✔' : ''}
+                        </div>
+                        <span class="todo-tag" style="background:${tagInfo.color}">${tagInfo.name}</span>
+                        <span class="todo-time-badge">🕒 ${timeInfo}</span>
+                        <span style="flex-grow:1; word-break:break-all;">${t.text}</span>
+                        <button class="delete-btn" onclick="App.deleteTodo(${t.id})">×</button>
+                    `;
+                    list.appendChild(li);
+                });
+            },
+
+            renderUI() {
+                this.renderStats();
+                this.renderTodos();
+                // 初始状态如果是 idle，确保怪兽显示正确
+                if (!this.state.isFocusing) {
+                    this.renderTimerStatus('idle');
+                }
+            },
+
+            showToast(msg) {
+                const t = document.getElementById('toast');
+                t.innerText = msg;
+                t.classList.add('show');
+                setTimeout(()=>t.classList.remove('show'), 3000);
+            },
+
+            // --- 事件绑定 ---
+            setupEvents() {
+                document.getElementById('btn-start').onclick = () => this.startTimer();
+                document.getElementById('btn-emergency').onclick = () => this.pauseTimer();
+                document.getElementById('btn-giveup').onclick = () => this.giveUpTimer();
+                
+                // 任务添加：支持按钮和回车
+                document.getElementById('btn-add-todo').onclick = () => this.addTodo();
+                document.getElementById('todo-input').onkeypress = (e) => {
+                    if (e.key === 'Enter') this.addTodo();
+                };
+            }
+        };
+
+        // 🚀 启动！
+        window.addEventListener('DOMContentLoaded', () => App.init());
+
+    </script>
+</body>
+</html>
